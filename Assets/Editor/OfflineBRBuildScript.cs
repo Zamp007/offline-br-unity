@@ -94,7 +94,8 @@ namespace OfflineBR.EditorTools
             var prop = so.FindProperty("m_AlwaysIncludedShaders");
             if (prop == null) return;
 
-            string[] required = { "Standard", "Unlit/Color", "Sprites/Default" };
+            // Include lightweight mobile shaders (avoids Standard shader 30,000+ variant CI explosion!)
+            string[] required = { "Mobile/Diffuse", "Legacy Shaders/Transparent/Diffuse", "Unlit/Color", "Sprites/Default" };
             foreach (string shaderName in required)
             {
                 Shader sh = Shader.Find(shaderName);
