@@ -24,28 +24,17 @@ namespace OfflineBR
             if (_matCache.TryGetValue(key, out mat) && mat != null)
                 return mat;
 
-            Shader shader = Shader.Find("Standard");
+            Shader shader = transparent
+                ? Shader.Find("Legacy Shaders/Transparent/Diffuse")
+                : Shader.Find("Mobile/Diffuse");
             if (shader == null) shader = Shader.Find("Unlit/Color");
 
             mat = new Material(shader);
             mat.color = baseColor;
 
-            if (transparent)
-            {
-                mat.SetFloat("_Mode", 3f);
-                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                mat.SetInt("_ZWrite", 0);
-                mat.DisableKeyword("_ALPHATEST_ON");
-                mat.EnableKeyword("_ALPHABLEND_ON");
-                mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-                mat.renderQueue = 3000;
-            }
-            else
+            if (!transparent)
             {
                 mat.mainTexture = CreateNoiseTexture(64, baseColor, noiseColor, key.GetHashCode());
-                mat.SetFloat("_Glossiness", smoothness);
-                mat.SetFloat("_Metallic", metallic);
             }
 
             _matCache[key] = mat;
