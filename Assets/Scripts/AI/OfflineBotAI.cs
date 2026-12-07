@@ -3,8 +3,8 @@ using UnityEngine;
 namespace OfflineBR
 {
     /// <summary>
-    /// Offline Battle Royale AI Bot: rotates into the Safe Zone, patrols cover points,
-    /// engages both the Player and rival Bots with burst fire, and drops loot when eliminated.
+    /// Offline Battle Royale AI Bot with Male/Female stylized rigs, all 8 weapons,
+    /// Safe Zone rotation, cover strafing, rival bot combat, and loot-box drop on elimination.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class OfflineBotAI : MonoBehaviour, ICombatant
@@ -13,13 +13,14 @@ namespace OfflineBR
         public bool IsPlayer { get { return false; } }
         public bool IsAlive { get { return _health > 0f; } }
         public Vector3 Position { get { return transform.position; } }
-        public Vector3 AimTargetPosition { get { return transform.position + Vector3.up * 1.25f; } }
+        public Vector3 AimTargetPosition { get { return transform.position + Vector3.up * 1.18f; } }
+        public Vector3 HeadTargetPosition { get { return transform.position + Vector3.up * 1.62f; } }
 
         private CharacterController _cc;
         private CharacterRig _rig;
         private WeaponSpec _weapon;
-        private float _health = 150f;
-        private float _moveSpeed = 4.6f;
+        private float _health = 160f;
+        private float _moveSpeed = 4.5f;
         private float _verticalVel;
 
         private Vector3 _moveGoal;
@@ -42,20 +43,36 @@ namespace OfflineBR
             var rng = new System.Random(seed * 97 + 13);
             Color[] shirts =
             {
-                new Color(0.72f, 0.22f, 0.20f),
-                new Color(0.24f, 0.56f, 0.28f),
-                new Color(0.68f, 0.48f, 0.16f),
-                new Color(0.45f, 0.26f, 0.62f),
-                new Color(0.32f, 0.36f, 0.40f)
+                new Color(0.76f, 0.20f, 0.18f),
+                new Color(0.22f, 0.56f, 0.28f),
+                new Color(0.74f, 0.48f, 0.14f),
+                new Color(0.46f, 0.24f, 0.64f),
+                new Color(0.28f, 0.34f, 0.42f)
             };
-            Color shirt = shirts[rng.Next(shirts.Length)];
-            _rig = ProceduralAssets.CreateCharacterRig(transform, shirt, new Color(0.20f, 0.21f, 0.24f), false);
+            Color[] accents =
+            {
+                new Color(0.96f, 0.72f, 0.18f),
+                new Color(0.18f, 0.80f, 0.94f),
+                new Color(0.95f, 0.32f, 0.24f)
+            };
 
-            WeaponArchetype[] pool = { WeaponArchetype.AssaultRifle, WeaponArchetype.SMG, WeaponArchetype.Shotgun, WeaponArchetype.Pistol };
-            _weapon = WeaponDatabase.Create(pool[rng.Next(pool.Length)]);
+            var botSpec = new CharacterSpec
+            {
+                Name = botName,
+                PrimaryColor = shirts[rng.Next(shirts.Length)],
+                SecondaryColor = new Color(0.18f, 0.20f, 0.24f),
+                AccentColor = accents[rng.Next(accents.Length)],
+                HairColor = new Color(0.14f, 0.10f, 0.08f),
+                IsFemale = (seed % 2 == 1)
+            };
+
+            _rig = ProceduralAssets.CreateCharacterRig(transform, botSpec, false);
+
+            WeaponArchetype wt = WeaponDatabase.AllWeapons[rng.Next(WeaponDatabase.AllWeapons.Length)];
+            _weapon = WeaponDatabase.Create(wt);
             ProceduralAssets.CreateProceduralWeaponModel(_weapon.Archetype, _rig.WeaponMount);
 
-            _moveSpeed = 4.2f + (float)rng.NextDouble() * 1.2f;
+            _moveSpeed = 4.1f + (float)rng.NextDouble() * 1.2f;
             PickNewMoveGoal();
         }
 
@@ -78,7 +95,6 @@ namespace OfflineBR
 
             if (outsideZone)
             {
-                // Urgently rotate toward Safe Zone center!
                 Vector3 toSafe = GameManager.Instance.SafeZone.NextCenter - transform.position;
                 toSafe.y = 0f;
                 desiredMove = toSafe.normalized * (_moveSpeed * 1.2f);
@@ -95,7 +111,6 @@ namespace OfflineBR
                     transform.rotation = Quaternion.Slerp(transform.rotation, look, Time.deltaTime * 10f);
                 }
 
-                // Strafe while engaging or close gap
                 Vector3 right = Vector3.Cross(Vector3.up, toTarget.normalized);
                 if (dist > 28f)
                     desiredMove = (toTarget.normalized * 0.8f + right * _strafeDir * 0.4f).normalized * _moveSpeed;
@@ -131,7 +146,6 @@ namespace OfflineBR
             _verticalVel -= 20f * Time.deltaTime;
             _cc.Move((desiredMove + Vector3.up * _verticalVel) * Time.deltaTime);
 
-            // Procedural walk cycle
             float spd = new Vector3(desiredMove.x, 0f, desiredMove.z).magnitude;
             if (spd > 0.3f)
             {
@@ -194,12 +208,11 @@ namespace OfflineBR
 
         private void TryShootAtTarget(ICombatant target, float dist)
         {
-            _fireCooldown = Mathf.Max(0.28f, _weapon.FireInterval * 2.1f) + Random.Range(0f, 0.18f);
+            _fireCooldown = Mathf.Max(0.30f, _weapon.FireInterval * 2.2f) + Random.Range(0f, 0.20f);
 
             Vector3 origin = transform.position + Vector3.up * 1.38f;
             Vector3 idealDir = (target.AimTargetPosition - origin).normalized;
-            // Balanced bot inaccuracy so offline play feels fun and tactical
-            float spread = target.IsPlayer ? 4.8f : 3.2f;
+            float spread = target.IsPlayer ? 5.2f : 3.4f;
             Vector3 dir = (Quaternion.Euler(Random.Range(-spread, spread), Random.Range(-spread, spread), 0f) * idealDir).normalized;
 
             if (GameManager.Instance != null)
@@ -222,7 +235,7 @@ namespace OfflineBR
                         var victim = hit.collider.GetComponentInParent<ICombatant>();
                         if (victim != null && victim.IsAlive && victim != (ICombatant)this)
                         {
-                            float dmg = _weapon.Damage * (victim.IsPlayer ? 0.42f : 0.75f);
+                            float dmg = _weapon.Damage * (victim.IsPlayer ? 0.36f : 0.72f);
                             victim.ApplyDamage(dmg, false, this, hit.point);
                         }
                     }
@@ -236,13 +249,13 @@ namespace OfflineBR
         {
             if (!IsAlive) return;
             _health = Mathf.Max(0f, _health - amount);
+            ProceduralAssets.SpawnImpactSpark(hitPoint, isHeadshot ? Color.red : new Color(1f, 0.85f, 0.2f));
 
             if (attacker != null && attacker.IsAlive)
                 _currentTarget = attacker;
 
             if (_health <= 0f)
             {
-                // Disable colliders and tip bot over cleanly
                 foreach (var col in GetComponentsInChildren<Collider>()) col.enabled = false;
                 if (_rig != null && _rig.Root != null)
                     _rig.Root.localEulerAngles = new Vector3(-90f, 0f, 0f);

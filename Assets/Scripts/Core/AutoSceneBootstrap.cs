@@ -3,25 +3,25 @@ using UnityEngine;
 namespace OfflineBR
 {
     /// <summary>
-    /// Automatically initializes the entire Offline Battle Royale match as soon as Play is pressed,
-    /// requiring zero manual prefab or scene wiring.
+    /// Automatically boots into the 3D Interactive Lobby when the app opens on iOS or Desktop.
     /// </summary>
     public class AutoSceneBootstrap : MonoBehaviour
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void EnsureMatchBootstrapped()
+        private static void EnsureBootstrapped()
         {
-            if (Object.FindObjectOfType<GameManager>() != null) return;
+            if (Object.FindObjectOfType<LobbyManager>() != null || Object.FindObjectOfType<GameManager>() != null)
+                return;
             var go = new GameObject("OfflineBR_Bootstrap");
             go.AddComponent<AutoSceneBootstrap>();
         }
 
         private void Start()
         {
-            if (GameManager.Instance != null) return;
-            var gmGo = new GameObject("GameManager");
-            var gm = gmGo.AddComponent<GameManager>();
-            gm.InitializeMatch();
+            if (LobbyManager.Instance != null || GameManager.Instance != null) return;
+            var lobbyGo = new GameObject("LobbyManager");
+            var lobby = lobbyGo.AddComponent<LobbyManager>();
+            lobby.OpenLobby();
         }
     }
 }

@@ -3,7 +3,8 @@ using UnityEngine;
 namespace OfflineBR
 {
     /// <summary>
-    /// 3-Slot Weapon Inventory, Raycast Ballistics with Headshot 2.5x, Recoil, Bloom, Reload, and Tracers.
+    /// 3-Slot Weapon Inventory supporting all 8 stylized legal weapons, Lyra reload speed bonus,
+    /// muzzle flash VFX, explosive barrel detonation, headshot 2.5x-3.0x, and mobile+PC controls.
     /// </summary>
     public class WeaponSystem : MonoBehaviour
     {
@@ -19,20 +20,21 @@ namespace OfflineBR
         private Transform _weaponMount;
         private GameObject _currentModel;
         private Transform _muzzlePoint;
+        private float _reloadMult = 1f;
         private float _nextFireTime;
         private float _reloadTimer;
 
-        public void Initialize(ThirdPersonController owner, Transform mount)
+        public void Initialize(ThirdPersonController owner, Transform mount, float reloadMultiplier)
         {
             _owner = owner;
             _weaponMount = mount;
+            _reloadMult = Mathf.Clamp(reloadMultiplier, 0.5f, 1.5f);
         }
 
         public void EquipOrPickupWeapon(WeaponArchetype archetype)
         {
             var spec = WeaponDatabase.Create(archetype);
 
-            // If same weapon already owned, add ammo instead
             for (int i = 0; i < Slots.Length; i++)
             {
                 if (Slots[i] != null && Slots[i].Spec.Archetype == archetype)
@@ -42,8 +44,7 @@ namespace OfflineBR
                 }
             }
 
-            // Sidearm prefers slot 2; primaries prefer slots 0-1
-            int targetSlot = (archetype == WeaponArchetype.Pistol) ? 2 : -1;
+            int targetSlot = (archetype == WeaponArchetype.DesertEagleX) ? 2 : -1;
             if (targetSlot < 0)
             {
                 if (Slots[0] == null) targetSlot = 0;
@@ -64,6 +65,13 @@ namespace OfflineBR
         public void SelectSlot(int index)
         {
             if (index < 0 || index >= Slots.Length || Slots[index] == null) return;
+            if (index == ActiveSlot && _currentModel != null)
+            {
+                // Tapping already-active weapon reloads if mag not full
+                if (!IsReloading && Slots[index].AmmoInMag < Slots[index].Spec.MagazineSize && Slots[index].ReserveAmmo > 0)
+                    StartReload();
+                return;
+            }
             ActiveSlot = index;
             IsReloading = false;
             ReloadProgress = 0f;
@@ -83,9 +91,8 @@ namespace OfflineBR
         private void Update()
         {
             if (_owner == null || !_owner.IsAlive) return;
-            if (GameManager.Instance != null && GameManager.Instance.MatchEnded) return;
+            if (GameManager.Instance != null && (GameManager.Instance.MatchEnded || GameManager.Instance.IsPaused)) return;
 
-            // Weapon switching (1/2/3 or ScrollWheel)
             if (Input.GetKeyDown(KeyCode.Alpha1)) SelectSlot(0);
             else if (Input.GetKeyDown(KeyCode.Alpha2)) SelectSlot(1);
             else if (Input.GetKeyDown(KeyCode.Alpha3)) SelectSlot(2);
@@ -104,18 +111,17 @@ namespace OfflineBR
             var w = ActiveWeapon;
             if (w == null) return;
 
-            // Smooth spread recovery
             bool ads = _owner.TpsCamera != null && _owner.TpsCamera.IsAiming;
             float baseSpread = ads ? w.Spec.AdsSpreadDegrees : w.Spec.HipSpreadDegrees;
             if (_owner.Stance == CharacterStance.Crouch) baseSpread *= 0.8f;
             else if (_owner.Stance == CharacterStance.Prone) baseSpread *= 0.6f;
             CurrentSpreadDegrees = Mathf.Lerp(CurrentSpreadDegrees, baseSpread, Time.deltaTime * 10f);
 
-            // Reloading
+            float actualReloadTime = Mathf.Max(0.2f, w.Spec.ReloadTime * _reloadMult);
             if (IsReloading)
             {
                 _reloadTimer -= Time.deltaTime;
-                ReloadProgress = 1f - Mathf.Clamp01(_reloadTimer / Mathf.Max(0.1f, w.Spec.ReloadTime));
+                ReloadProgress = 1f - Mathf.Clamp01(_reloadTimer / actualReloadTime);
                 if (_reloadTimer <= 0f)
                 {
                     int needed = w.Spec.MagazineSize - w.AmmoInMag;
@@ -136,7 +142,6 @@ namespace OfflineBR
                 return;
             }
 
-            // Firing (Desktop locked cursor OR Mobile touch fire button)
             bool desktopFire = (Cursor.lockState == CursorLockMode.Locked) && (w.Spec.IsAutomatic ? Input.GetMouseButton(0) : Input.GetMouseButtonDown(0));
             bool touchFire = (touch != null && touch.TouchEnabled) && (w.Spec.IsAutomatic ? touch.FireHeld : touch.FireJustPressed);
             if ((desktopFire || touchFire) && Time.time >= _nextFireTime)
@@ -152,7 +157,7 @@ namespace OfflineBR
         {
             if (ActiveWeapon == null) return;
             IsReloading = true;
-            _reloadTimer = ActiveWeapon.Spec.ReloadTime;
+            _reloadTimer = ActiveWeapon.Spec.ReloadTime * _reloadMult;
             ReloadProgress = 0f;
             _owner.PlaySfx("reload", 0.7f);
         }
@@ -171,6 +176,7 @@ namespace OfflineBR
                 : new Ray(_owner.Position + Vector3.up * 1.5f, _owner.transform.forward);
 
             Vector3 muzzlePos = _muzzlePoint != null ? _muzzlePoint.position : (_owner.Position + Vector3.up * 1.3f);
+            ProceduralAssets.SpawnMuzzleFlash(muzzlePos, centerRay.direction);
 
             for (int pellet = 0; pellet < w.Spec.PelletsPerShot; pellet++)
             {
@@ -187,10 +193,18 @@ namespace OfflineBR
 
                     endPos = hit.point;
 
+                    var barrel = hit.collider.GetComponent<ExplosiveBarrel>();
+                    if (barrel != null)
+                    {
+                        barrel.TakeDamage(w.Spec.Damage, _owner);
+                        break;
+                    }
+
                     var cover = hit.collider.GetComponent<DestructibleCover>();
                     if (cover != null)
                     {
                         cover.TakeDamage(w.Spec.Damage);
+                        ProceduralAssets.SpawnImpactSpark(hit.point, new Color(0.25f, 0.85f, 1f));
                         break;
                     }
 
@@ -209,8 +223,7 @@ namespace OfflineBR
                 SpawnTracer(muzzlePos, endPos, new Color(1f, 0.92f, 0.45f));
             }
 
-            // Apply recoil bloom & camera kick
-            CurrentSpreadDegrees = Mathf.Min(11f, CurrentSpreadDegrees + w.Spec.RecoilPitch * 0.75f);
+            CurrentSpreadDegrees = Mathf.Min(10.5f, CurrentSpreadDegrees + w.Spec.RecoilPitch * 0.72f);
             if (_owner.TpsCamera != null)
             {
                 float yawKick = Random.Range(-w.Spec.RecoilYaw, w.Spec.RecoilYaw);
@@ -238,7 +251,7 @@ namespace OfflineBR
             lr.SetPosition(1, end);
             lr.startWidth = 0.035f;
             lr.endWidth = 0.015f;
-            lr.material = ProceduralAssets.GetMaterial("tracer_mat", color, color, 0f, 0f, true);
+            lr.material = ProceduralAssets.GetMaterial("tracer_mat_v2", color, color, 0f, 0f, true);
             lr.startColor = color;
             lr.endColor = new Color(color.r, color.g, color.b, 0.1f);
             Destroy(go, 0.06f);

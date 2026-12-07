@@ -5,20 +5,25 @@ namespace OfflineBR
 {
     public enum WeaponArchetype
     {
-        AssaultRifle = 0,
-        SMG = 1,
-        Shotgun = 2,
-        SniperRifle = 3,
-        Pistol = 4
+        AKVortex = 0,     // Heavy AR (high dmg, strong drag-headshot)
+        M4Pulse = 1,      // Balanced AR
+        SCARNova = 2,     // Stable rapid AR
+        MP40Blitz = 3,    // Ultra-fast close-range SMG
+        UMPStrike = 4,    // Armor-piercing mid-close SMG
+        M1887Twin = 5,    // Double-barrel shotgun (2 devastating shots!)
+        AWMApex = 6,      // Heavy bolt-action Sniper (4x scope)
+        DesertEagleX = 7  // Heavy sidearm (massive headshot!)
     }
 
     [Serializable]
     public class WeaponSpec
     {
         public string Name;
+        public string Category;
         public WeaponArchetype Archetype;
         public float Damage;
         public float HeadshotMultiplier;
+        public float ArmorPenetration;
         public float FireRateRpm;
         public int MagazineSize;
         public int StartingReserveAmmo;
@@ -55,115 +60,209 @@ namespace OfflineBR
 
     public static class WeaponDatabase
     {
+        public static readonly WeaponArchetype[] AllWeapons =
+        {
+            WeaponArchetype.AKVortex,
+            WeaponArchetype.M4Pulse,
+            WeaponArchetype.SCARNova,
+            WeaponArchetype.MP40Blitz,
+            WeaponArchetype.UMPStrike,
+            WeaponArchetype.M1887Twin,
+            WeaponArchetype.AWMApex,
+            WeaponArchetype.DesertEagleX
+        };
+
         public static WeaponSpec Create(WeaponArchetype archetype)
         {
             switch (archetype)
             {
-                case WeaponArchetype.AssaultRifle:
+                case WeaponArchetype.AKVortex:
                     return new WeaponSpec
                     {
-                        Name = "AR-47 Tático",
-                        Archetype = WeaponArchetype.AssaultRifle,
-                        Damage = 32f,
-                        HeadshotMultiplier = 2.5f,
-                        FireRateRpm = 560f,
+                        Name = "AK-Vortex",
+                        Category = "AR",
+                        Archetype = archetype,
+                        Damage = 38f,
+                        HeadshotMultiplier = 2.8f,
+                        ArmorPenetration = 0.25f,
+                        FireRateRpm = 530f,
                         MagazineSize = 30,
-                        StartingReserveAmmo = 90,
-                        ReloadTime = 1.9f,
-                        Range = 140f,
+                        StartingReserveAmmo = 120,
+                        ReloadTime = 1.95f,
+                        Range = 155f,
                         HipSpreadDegrees = 2.6f,
-                        AdsSpreadDegrees = 0.65f,
-                        RecoilPitch = 1.15f,
+                        AdsSpreadDegrees = 0.60f,
+                        RecoilPitch = 1.25f,
                         RecoilYaw = 0.35f,
-                        AdsFov = 42f,
+                        AdsFov = 40f,
                         IsAutomatic = true,
                         PelletsPerShot = 1,
                         SfxKey = "shot_ar"
                     };
 
-                case WeaponArchetype.SMG:
+                case WeaponArchetype.M4Pulse:
                     return new WeaponSpec
                     {
-                        Name = "SMG-9 Viper",
-                        Archetype = WeaponArchetype.SMG,
-                        Damage = 22f,
-                        HeadshotMultiplier = 2.2f,
-                        FireRateRpm = 820f,
-                        MagazineSize = 36,
+                        Name = "M4-Pulse",
+                        Category = "AR",
+                        Archetype = archetype,
+                        Damage = 31f,
+                        HeadshotMultiplier = 2.6f,
+                        ArmorPenetration = 0.20f,
+                        FireRateRpm = 620f,
+                        MagazineSize = 32,
+                        StartingReserveAmmo = 128,
+                        ReloadTime = 1.75f,
+                        Range = 165f,
+                        HipSpreadDegrees = 2.1f,
+                        AdsSpreadDegrees = 0.42f,
+                        RecoilPitch = 0.85f,
+                        RecoilYaw = 0.22f,
+                        AdsFov = 38f,
+                        IsAutomatic = true,
+                        PelletsPerShot = 1,
+                        SfxKey = "shot_ar"
+                    };
+
+                case WeaponArchetype.SCARNova:
+                    return new WeaponSpec
+                    {
+                        Name = "SCAR-Nova",
+                        Category = "AR",
+                        Archetype = archetype,
+                        Damage = 33f,
+                        HeadshotMultiplier = 2.6f,
+                        ArmorPenetration = 0.22f,
+                        FireRateRpm = 590f,
+                        MagazineSize = 30,
                         StartingReserveAmmo = 120,
-                        ReloadTime = 1.55f,
-                        Range = 85f,
-                        HipSpreadDegrees = 3.2f,
-                        AdsSpreadDegrees = 1.1f,
+                        ReloadTime = 1.80f,
+                        Range = 150f,
+                        HipSpreadDegrees = 2.0f,
+                        AdsSpreadDegrees = 0.48f,
                         RecoilPitch = 0.78f,
-                        RecoilYaw = 0.42f,
+                        RecoilYaw = 0.20f,
+                        AdsFov = 41f,
+                        IsAutomatic = true,
+                        PelletsPerShot = 1,
+                        SfxKey = "shot_ar"
+                    };
+
+                case WeaponArchetype.MP40Blitz:
+                    return new WeaponSpec
+                    {
+                        Name = "MP40-Blitz",
+                        Category = "SMG",
+                        Archetype = archetype,
+                        Damage = 24f,
+                        HeadshotMultiplier = 2.5f,
+                        ArmorPenetration = 0.15f,
+                        FireRateRpm = 940f,
+                        MagazineSize = 28,
+                        StartingReserveAmmo = 140,
+                        ReloadTime = 1.50f,
+                        Range = 68f,
+                        HipSpreadDegrees = 2.9f,
+                        AdsSpreadDegrees = 1.15f,
+                        RecoilPitch = 0.72f,
+                        RecoilYaw = 0.40f,
                         AdsFov = 48f,
                         IsAutomatic = true,
                         PelletsPerShot = 1,
                         SfxKey = "shot_smg"
                     };
 
-                case WeaponArchetype.Shotgun:
+                case WeaponArchetype.UMPStrike:
                     return new WeaponSpec
                     {
-                        Name = "SG-12 Impact",
-                        Archetype = WeaponArchetype.Shotgun,
-                        Damage = 18f,
-                        HeadshotMultiplier = 2.0f,
-                        FireRateRpm = 85f,
-                        MagazineSize = 6,
+                        Name = "UMP-Strike",
+                        Category = "SMG",
+                        Archetype = archetype,
+                        Damage = 26f,
+                        HeadshotMultiplier = 2.5f,
+                        ArmorPenetration = 0.45f,
+                        FireRateRpm = 760f,
+                        MagazineSize = 32,
+                        StartingReserveAmmo = 128,
+                        ReloadTime = 1.55f,
+                        Range = 88f,
+                        HipSpreadDegrees = 2.4f,
+                        AdsSpreadDegrees = 0.85f,
+                        RecoilPitch = 0.68f,
+                        RecoilYaw = 0.28f,
+                        AdsFov = 46f,
+                        IsAutomatic = true,
+                        PelletsPerShot = 1,
+                        SfxKey = "shot_smg"
+                    };
+
+                case WeaponArchetype.M1887Twin:
+                    return new WeaponSpec
+                    {
+                        Name = "M1887-Twin",
+                        Category = "SG",
+                        Archetype = archetype,
+                        Damage = 24f,
+                        HeadshotMultiplier = 2.3f,
+                        ArmorPenetration = 0.35f,
+                        FireRateRpm = 115f,
+                        MagazineSize = 2,
                         StartingReserveAmmo = 24,
-                        ReloadTime = 2.2f,
-                        Range = 36f,
-                        HipSpreadDegrees = 6.5f,
-                        AdsSpreadDegrees = 4.2f,
-                        RecoilPitch = 3.2f,
-                        RecoilYaw = 0.7f,
+                        ReloadTime = 1.45f,
+                        Range = 34f,
+                        HipSpreadDegrees = 5.6f,
+                        AdsSpreadDegrees = 3.8f,
+                        RecoilPitch = 3.1f,
+                        RecoilYaw = 0.55f,
                         AdsFov = 52f,
                         IsAutomatic = false,
-                        PelletsPerShot = 7,
+                        PelletsPerShot = 8,
                         SfxKey = "shot_shotgun"
                     };
 
-                case WeaponArchetype.SniperRifle:
+                case WeaponArchetype.AWMApex:
                     return new WeaponSpec
                     {
-                        Name = "SR-50 Falcon",
-                        Archetype = WeaponArchetype.SniperRifle,
-                        Damage = 115f,
-                        HeadshotMultiplier = 2.8f,
-                        FireRateRpm = 42f,
+                        Name = "AWM-Apex",
+                        Category = "SR",
+                        Archetype = archetype,
+                        Damage = 150f,
+                        HeadshotMultiplier = 3.0f,
+                        ArmorPenetration = 0.60f,
+                        FireRateRpm = 46f,
                         MagazineSize = 5,
-                        StartingReserveAmmo = 20,
-                        ReloadTime = 2.6f,
-                        Range = 280f,
-                        HipSpreadDegrees = 5.0f,
-                        AdsSpreadDegrees = 0.08f,
-                        RecoilPitch = 3.8f,
-                        RecoilYaw = 0.3f,
-                        AdsFov = 18f,
+                        StartingReserveAmmo = 25,
+                        ReloadTime = 2.50f,
+                        Range = 300f,
+                        HipSpreadDegrees = 4.6f,
+                        AdsSpreadDegrees = 0.05f,
+                        RecoilPitch = 3.5f,
+                        RecoilYaw = 0.25f,
+                        AdsFov = 17f,
                         IsAutomatic = false,
                         PelletsPerShot = 1,
                         SfxKey = "shot_sniper"
                     };
 
-                default:
+                default: // DesertEagleX
                     return new WeaponSpec
                     {
-                        Name = "P-18 Compact",
-                        Archetype = WeaponArchetype.Pistol,
-                        Damage = 24f,
-                        HeadshotMultiplier = 2.3f,
-                        FireRateRpm = 340f,
-                        MagazineSize = 15,
-                        StartingReserveAmmo = 60,
-                        ReloadTime = 1.3f,
-                        Range = 65f,
-                        HipSpreadDegrees = 2.0f,
-                        AdsSpreadDegrees = 0.7f,
-                        RecoilPitch = 0.9f,
-                        RecoilYaw = 0.25f,
-                        AdsFov = 50f,
+                        Name = "Desert-Eagle X",
+                        Category = "HG",
+                        Archetype = WeaponArchetype.DesertEagleX,
+                        Damage = 65f,
+                        HeadshotMultiplier = 3.0f,
+                        ArmorPenetration = 0.35f,
+                        FireRateRpm = 220f,
+                        MagazineSize = 7,
+                        StartingReserveAmmo = 49,
+                        ReloadTime = 1.35f,
+                        Range = 95f,
+                        HipSpreadDegrees = 1.8f,
+                        AdsSpreadDegrees = 0.45f,
+                        RecoilPitch = 1.9f,
+                        RecoilYaw = 0.30f,
+                        AdsFov = 48f,
                         IsAutomatic = false,
                         PelletsPerShot = 1,
                         SfxKey = "shot_pistol"

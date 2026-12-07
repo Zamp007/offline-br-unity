@@ -43,7 +43,9 @@ namespace OfflineBR
         public int TotalBots = 29;
         public bool MatchEnded { get; private set; }
         public bool PlayerWon { get; private set; }
+        public bool IsPaused { get; set; }
         public int PlayerKills { get; private set; }
+        public int PlayerHeadshots { get; private set; }
         public int AliveCount { get; private set; }
         public int TotalCombatants { get; private set; }
         public float MatchElapsed { get; private set; }
@@ -61,6 +63,8 @@ namespace OfflineBR
 
         private float _hitmarkerTimer;
         private bool _hitmarkerHeadshot;
+        private Transform _botRoot;
+        private int _botCounter;
 
         public bool HitmarkerActive { get { return _hitmarkerTimer > 0f; } }
         public bool HitmarkerIsHeadshot { get { return _hitmarkerHeadshot; } }
@@ -68,45 +72,50 @@ namespace OfflineBR
         private void Awake()
         {
             Instance = this;
+            PlayerProfile.Load();
         }
 
         public void InitializeMatch()
         {
             MatchEnded = false;
             PlayerWon = false;
+            IsPaused = false;
             PlayerKills = 0;
+            PlayerHeadshots = 0;
             MatchElapsed = 0f;
+            _botCounter = 0;
             Combatants.Clear();
             KillFeed.Clear();
             DamagePopups.Clear();
             GunfireBlips.Clear();
 
-            // 1. Lighting & Sky
             SetupAtmosphere();
 
-            // 2. Build 100% Procedural Tactical Island Map
             var mapGo = new GameObject("ProceduralIslandMap");
             Map = mapGo.AddComponent<ProceduralIslandMap>();
             Map.BuildIsland(2026);
 
-            // 3. Loot System
             var lootGo = new GameObject("LootSystem");
             Loot = lootGo.AddComponent<LootSystem>();
             Loot.SpawnInitialMapLoot(Map);
 
-            // 4. Safe Zone Controller
-            var zoneGo = new GameObject("SafeZoneController");
-            SafeZone = zoneGo.AddComponent<SafeZoneController>();
-            SafeZone.Initialize(Map.MapHalfSize * 1.15f);
+            if (PlayerProfile.SelectedMatchMode == MatchMode.BattleRoyale)
+            {
+                var zoneGo = new GameObject("SafeZoneController");
+                SafeZone = zoneGo.AddComponent<SafeZoneController>();
+                SafeZone.Initialize(Map.MapHalfSize * 1.15f);
+            }
+            else
+            {
+                SafeZone = null;
+            }
 
-            // 5. Spawn Player
             Vector3 playerSpawn = Map.GetSafeSpawnPoint(0);
             var playerGo = new GameObject("Player");
             playerGo.transform.position = playerSpawn;
             Player = playerGo.AddComponent<ThirdPersonController>();
             Combatants.Add(Player);
 
-            // 6. Camera
             Camera cam = Camera.main;
             if (cam == null)
             {
@@ -122,23 +131,17 @@ namespace OfflineBR
             tpsCam.SetTarget(Player);
             Player.SetCamera(tpsCam);
 
-            // 7. Spawn Offline Bots
-            var botRoot = new GameObject("OfflineBots");
-            for (int i = 0; i < TotalBots; i++)
+            var botRootGo = new GameObject("OfflineBots");
+            _botRoot = botRootGo.transform;
+            int spawnBots = PlayerProfile.SelectedMatchMode == MatchMode.TrainingIsland ? 12 : TotalBots;
+            for (int i = 0; i < spawnBots; i++)
             {
-                Vector3 pos = Map.GetSafeSpawnPoint(i + 1);
-                var botGo = new GameObject("Bot_" + (i + 1));
-                botGo.transform.SetParent(botRoot.transform, false);
-                botGo.transform.position = pos;
-                var bot = botGo.AddComponent<OfflineBotAI>();
-                bot.Initialize("Bot_" + (i + 1).ToString("00"), i);
-                Combatants.Add(bot);
+                SpawnSingleBot(i + 1);
             }
 
             TotalCombatants = Combatants.Count;
             AliveCount = TotalCombatants;
 
-            // 8. HUD & Mobile Touch Controls
             var hudGo = new GameObject("BattleRoyaleHUD");
             Hud = hudGo.AddComponent<BattleRoyaleHUD>();
             hudGo.AddComponent<MobileTouchInput>();
@@ -150,14 +153,26 @@ namespace OfflineBR
             }
         }
 
+        private void SpawnSingleBot(int spawnIdx)
+        {
+            _botCounter++;
+            Vector3 pos = Map.GetSafeSpawnPoint(spawnIdx);
+            var botGo = new GameObject("Bot_" + _botCounter);
+            botGo.transform.SetParent(_botRoot, false);
+            botGo.transform.position = pos;
+            var bot = botGo.AddComponent<OfflineBotAI>();
+            bot.Initialize("Bot_" + _botCounter.ToString("00"), _botCounter);
+            Combatants.Add(bot);
+        }
+
         private void SetupAtmosphere()
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.68f, 0.82f, 0.94f);
-            RenderSettings.fogStartDistance = 135f;
-            RenderSettings.fogEndDistance = 380f;
-            RenderSettings.ambientLight = new Color(0.52f, 0.56f, 0.62f);
+            RenderSettings.fogColor = new Color(0.62f, 0.80f, 0.96f);
+            RenderSettings.fogStartDistance = 140f;
+            RenderSettings.fogEndDistance = 400f;
+            RenderSettings.ambientLight = new Color(0.56f, 0.60f, 0.66f);
 
             Light sun = FindObjectOfType<Light>();
             if (sun == null)
@@ -167,14 +182,14 @@ namespace OfflineBR
                 sun.type = LightType.Directional;
             }
             sun.color = new Color(1.0f, 0.96f, 0.88f);
-            sun.intensity = 1.25f;
+            sun.intensity = 1.30f;
             sun.shadows = LightShadows.Soft;
             sun.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
         }
 
         private void Update()
         {
-            if (!MatchEnded)
+            if (!MatchEnded && !IsPaused)
                 MatchElapsed += Time.deltaTime;
 
             if (_hitmarkerTimer > 0f)
@@ -188,59 +203,50 @@ namespace OfflineBR
             for (int i = GunfireBlips.Count - 1; i >= 0; i--)
                 if (now >= GunfireBlips[i].ExpireTime) GunfireBlips.RemoveAt(i);
 
-            // Unlock cursor with Esc/Tab; click back in to lock
             if (Input.GetKeyDown(KeyCode.Escape) && !MatchEnded)
             {
-                bool locked = Cursor.lockState == CursorLockMode.Locked;
-                Cursor.lockState = locked ? CursorLockMode.None : CursorLockMode.Locked;
-                Cursor.visible = locked;
+                IsPaused = !IsPaused;
+                Cursor.lockState = IsPaused ? CursorLockMode.None : CursorLockMode.Locked;
+                Cursor.visible = IsPaused;
             }
 
             if (MatchEnded && Input.GetKeyDown(KeyCode.R))
-            {
                 RestartOfflineMatch();
-            }
         }
 
         public void RegisterGunfire(Vector3 pos, bool isPlayer)
         {
             if (!isPlayer)
-            {
                 GunfireBlips.Add(new GunfireBlip { WorldPos = pos, ExpireTime = Time.time + 2.5f });
-            }
         }
 
         public void RegisterPlayerHit(Vector3 worldPos, int damage, bool isHeadshot)
         {
-            _hitmarkerTimer = 0.22f;
+            _hitmarkerTimer = 0.24f;
             _hitmarkerHeadshot = isHeadshot;
 
             DamagePopups.Add(new FloatingDamage
             {
-                WorldPos = worldPos + Vector3.up * 0.25f,
+                WorldPos = worldPos + Vector3.up * 0.28f,
                 Amount = damage,
                 IsHeadshot = isHeadshot,
-                ExpireTime = Time.time + 0.85f
+                ExpireTime = Time.time + 0.90f
             });
 
             if (Player != null)
-            {
-                Player.PlaySfx(isHeadshot ? "headshot" : "hit", isHeadshot ? 0.85f : 0.65f);
-            }
+                Player.PlaySfx(isHeadshot ? "headshot" : "hit", isHeadshot ? 0.90f : 0.65f);
         }
 
         public void OnCombatantEliminated(ICombatant victim, ICombatant killer, bool isHeadshot)
         {
-            int alive = 0;
-            for (int i = 0; i < Combatants.Count; i++)
-                if (Combatants[i] != null && Combatants[i].IsAlive) alive++;
-            AliveCount = alive;
-
             if (killer != null && killer.IsPlayer && !victim.IsPlayer)
+            {
                 PlayerKills++;
+                if (isHeadshot) PlayerHeadshots++;
+            }
 
             string killerName = killer != null ? killer.DisplayName : "Zona Segura";
-            string suffix = isHeadshot ? " [HEADSHOT]" : "";
+            string suffix = isHeadshot ? " [CAPA!]" : "";
             KillFeed.Add(new KillFeedEntry
             {
                 Text = killerName + " eliminou " + victim.DisplayName + suffix,
@@ -253,6 +259,17 @@ namespace OfflineBR
             if (Loot != null && !victim.IsPlayer)
                 Loot.SpawnDeathLootBox(victim.Position);
 
+            // Training Island respawns bots continuously!
+            if (PlayerProfile.SelectedMatchMode == MatchMode.TrainingIsland && !victim.IsPlayer)
+            {
+                SpawnSingleBot((_botCounter % 16) + 1);
+            }
+
+            int alive = 0;
+            for (int i = 0; i < Combatants.Count; i++)
+                if (Combatants[i] != null && Combatants[i].IsAlive) alive++;
+            AliveCount = alive;
+
             if (victim.IsPlayer)
             {
                 MatchEnded = true;
@@ -260,7 +277,7 @@ namespace OfflineBR
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
             }
-            else if (AliveCount <= 1 && Player != null && Player.IsAlive)
+            else if (PlayerProfile.SelectedMatchMode == MatchMode.BattleRoyale && AliveCount <= 1 && Player != null && Player.IsAlive)
             {
                 MatchEnded = true;
                 PlayerWon = true;
@@ -269,14 +286,21 @@ namespace OfflineBR
             }
         }
 
+        public void ReturnToLobby()
+        {
+            var lobbyGo = new GameObject("LobbyManager");
+            var lobby = lobbyGo.AddComponent<LobbyManager>();
+            lobby.OpenLobby();
+            Destroy(gameObject);
+        }
+
         public void RestartOfflineMatch()
         {
-            // Cleanly destroy dynamic objects and re-initialize
             var roots = UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects();
             foreach (var go in roots)
             {
-                if (go == gameObject || go.GetComponent<AutoSceneBootstrap>() != null) continue;
-                if (go.GetComponent<Camera>() != null) continue;
+                if (go == gameObject || go.GetComponent<AutoSceneBootstrap>() != null || go.GetComponent<Camera>() != null)
+                    continue;
                 Destroy(go);
             }
             StartCoroutine(ReinitNextFrame());

@@ -10,8 +10,8 @@ namespace OfflineBR
     }
 
     /// <summary>
-    /// Full Third-Person Battle Royale Player Controller:
-    /// Walk, Sprint, Crouch, Prone, Jump, Medkit Heal, Tactical Cover Wall Deploy, Loot Pickup, Health & Armor.
+    /// Third-Person Battle Royale Player Controller supporting Male (Kael) & Female (Lyra) character passives,
+    /// HP + EP gradual regeneration, Vest & Helmet protection, Tactical Gel Wall, Medkits & Multi-Touch/PC input.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class ThirdPersonController : MonoBehaviour, ICombatant
@@ -24,12 +24,17 @@ namespace OfflineBR
         public float Gravity = -22f;
 
         public float MaxHealth = 200f;
+        public float MaxEP = 100f;
         public float MaxArmor = 100f;
+
         public float Health { get; private set; }
+        public float EP { get; private set; }
         public float Armor { get; private set; }
+        public int HelmetLevel { get; private set; }
         public int Medkits { get; private set; }
         public int CoverWalls { get; private set; }
 
+        public CharacterSpec CharacterInfo { get; private set; }
         public CharacterStance Stance { get; private set; }
         public bool IsSprinting { get; private set; }
         public bool IsHealing { get; private set; }
@@ -40,11 +45,11 @@ namespace OfflineBR
         public ThirdPersonCamera TpsCamera { get; private set; }
         public CharacterRig Rig { get; private set; }
 
-        public string DisplayName { get { return "Você"; } }
+        public string DisplayName { get { return CharacterInfo != null ? CharacterInfo.Name : "Você"; } }
         public bool IsPlayer { get { return true; } }
         public bool IsAlive { get { return Health > 0f; } }
         public Vector3 Position { get { return transform.position; } }
-        public Vector3 AimTargetPosition { get { return transform.position + Vector3.up * (Stance == CharacterStance.Prone ? 0.35f : (Stance == CharacterStance.Crouch ? 0.9f : 1.3f)); } }
+        public Vector3 AimTargetPosition { get { return transform.position + Vector3.up * (Stance == CharacterStance.Prone ? 0.35f : (Stance == CharacterStance.Crouch ? 0.9f : 1.25f)); } }
 
         private CharacterController _cc;
         private AudioSource _audio;
@@ -52,10 +57,13 @@ namespace OfflineBR
         private float _animCycle;
         private float _footstepTimer;
         private float _healTimer;
-        private const float HealDuration = 3.0f;
+        private float _epTickTimer;
 
         private void Awake()
         {
+            PlayerProfile.Load();
+            CharacterInfo = PlayerProfile.GetCharacter(PlayerProfile.SelectedCharacter);
+
             _cc = GetComponent<CharacterController>();
             _cc.height = 1.80f;
             _cc.radius = 0.36f;
@@ -66,22 +74,22 @@ namespace OfflineBR
             _audio.spatialBlend = 0f;
 
             Health = MaxHealth;
-            Armor = 50f;
+            EP = 60f;
+            Armor = CharacterInfo.Id == CharacterId.KaelMale ? 65f : 50f;
+            HelmetLevel = 1;
             Medkits = 2;
             CoverWalls = 3;
             Stance = CharacterStance.Stand;
 
-            Rig = ProceduralAssets.CreateCharacterRig(
-                transform,
-                new Color(0.18f, 0.45f, 0.78f),
-                new Color(0.22f, 0.24f, 0.28f),
-                true);
+            Rig = ProceduralAssets.CreateCharacterRig(transform, CharacterInfo, true);
 
             Weapons = gameObject.AddComponent<WeaponSystem>();
-            Weapons.Initialize(this, Rig.WeaponMount);
-            // Give player starter AR-47 + P-18 so they can fight immediately offline!
-            Weapons.EquipOrPickupWeapon(WeaponArchetype.AssaultRifle);
-            Weapons.EquipOrPickupWeapon(WeaponArchetype.Pistol);
+            Weapons.Initialize(this, Rig.WeaponMount, CharacterInfo.ReloadMultiplier);
+
+            // Equip player's lobby favorite weapon + Desert-Eagle X sidearm!
+            Weapons.EquipOrPickupWeapon(PlayerProfile.LobbyWeapon);
+            if (PlayerProfile.LobbyWeapon != WeaponArchetype.DesertEagleX)
+                Weapons.EquipOrPickupWeapon(WeaponArchetype.DesertEagleX);
             Weapons.SelectSlot(0);
         }
 
@@ -93,21 +101,41 @@ namespace OfflineBR
         private void Update()
         {
             if (!IsAlive) return;
+            if (GameManager.Instance != null && GameManager.Instance.IsPaused) return;
 
             HandleStanceInput();
             HandleMovement();
             HandleUtilityActions();
+            UpdateEpRegen();
             UpdateLootPrompt();
             UpdateProceduralAnimation();
 
-            if (Rig != null && Rig.VestVisual != null)
-                Rig.VestVisual.SetActive(Armor > 0f);
+            if (Rig != null)
+            {
+                if (Rig.VestVisual != null) Rig.VestVisual.SetActive(Armor > 0f);
+                if (Rig.HelmetVisual != null) Rig.HelmetVisual.SetActive(HelmetLevel > 0);
+            }
         }
 
         private void LateUpdate()
         {
             var touch = MobileTouchInput.Instance;
             if (touch != null) touch.ConsumeOneFrameButtons();
+        }
+
+        private void UpdateEpRegen()
+        {
+            if (EP > 0f && Health < MaxHealth)
+            {
+                _epTickTimer += Time.deltaTime;
+                if (_epTickTimer >= 1f)
+                {
+                    _epTickTimer = 0f;
+                    float transfer = Mathf.Min(2f, Mathf.Min(EP, MaxHealth - Health));
+                    EP -= transfer;
+                    Health += transfer;
+                }
+            }
         }
 
         private void HandleStanceInput()
@@ -174,7 +202,7 @@ namespace OfflineBR
             IsSprinting = wantsSprint && moveDir.sqrMagnitude > 0.01f;
 
             float speed = WalkSpeed;
-            if (IsSprinting) speed = SprintSpeed;
+            if (IsSprinting) speed = SprintSpeed * CharacterInfo.SpeedMultiplier;
             else if (Stance == CharacterStance.Crouch) speed = CrouchSpeed;
             else if (Stance == CharacterStance.Prone) speed = ProneSpeed;
             if (TpsCamera != null && TpsCamera.IsAiming) speed *= 0.68f;
@@ -203,7 +231,6 @@ namespace OfflineBR
             Vector3 finalMove = moveDir * speed + Vector3.up * _velocity.y;
             _cc.Move(finalMove * Time.deltaTime);
 
-            // Keep inside island boundary
             if (GameManager.Instance != null && GameManager.Instance.Map != null)
             {
                 float lim = GameManager.Instance.Map.MapHalfSize + 10f;
@@ -213,14 +240,13 @@ namespace OfflineBR
                 transform.position = p;
             }
 
-            // Footstep SFX
             if (_cc.isGrounded && moveDir.sqrMagnitude > 0.1f)
             {
                 _footstepTimer -= Time.deltaTime;
                 if (_footstepTimer <= 0f)
                 {
-                    _footstepTimer = IsSprinting ? 0.28f : 0.44f;
-                    PlaySfx("footstep", 0.35f);
+                    _footstepTimer = IsSprinting ? 0.27f : 0.43f;
+                    PlaySfx("footstep", 0.32f);
                 }
             }
         }
@@ -229,12 +255,12 @@ namespace OfflineBR
         {
             var touch = MobileTouchInput.Instance;
             bool healBtn = Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.Alpha4) || (touch != null && touch.HealPressed);
+            float healDur = 3.0f * CharacterInfo.HealMultiplier;
 
-            // Medkit healing (H or 4 or Touch KIT)
             if (healBtn && !IsHealing && Medkits > 0 && Health < MaxHealth)
             {
                 IsHealing = true;
-                _healTimer = HealDuration;
+                _healTimer = healDur;
                 HealProgress = 0f;
                 PlaySfx("heal", 0.6f);
             }
@@ -249,24 +275,23 @@ namespace OfflineBR
                 else
                 {
                     _healTimer -= Time.deltaTime;
-                    HealProgress = 1f - Mathf.Clamp01(_healTimer / HealDuration);
+                    HealProgress = 1f - Mathf.Clamp01(_healTimer / Mathf.Max(0.2f, healDur));
                     if (_healTimer <= 0f)
                     {
                         Medkits--;
                         Health = Mathf.Min(MaxHealth, Health + 75f);
+                        EP = Mathf.Min(MaxEP, EP + 20f);
                         IsHealing = false;
                         HealProgress = 0f;
                     }
                 }
             }
 
-            // Deploy Tactical Cover Wall (G or Touch GEL)
             if ((Input.GetKeyDown(KeyCode.G) || (touch != null && touch.CoverWallPressed)) && CoverWalls > 0)
             {
                 DeployTacticalCoverWall();
             }
 
-            // Pickup nearby loot (E or F or Touch PEGAR)
             if ((Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.F) || (touch != null && touch.PickupPressed)) && NearbyLoot != null)
             {
                 PickupLoot(NearbyLoot);
@@ -289,22 +314,21 @@ namespace OfflineBR
             wall.name = "TacticalCoverWall";
             wall.transform.position = spawnPos;
             wall.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
-            wall.transform.localScale = new Vector3(3.4f, 2.3f, 0.38f);
+            wall.transform.localScale = new Vector3(3.6f, 2.3f, 0.36f);
             wall.GetComponent<Renderer>().sharedMaterial = ProceduralAssets.GetMaterial(
-                "tactical_wall",
-                new Color(0.16f, 0.72f, 0.86f),
-                new Color(0.24f, 0.84f, 0.96f),
-                0.55f, 0.15f);
+                "tactical_wall_v2",
+                new Color(0.18f, 0.78f, 0.94f),
+                new Color(0.28f, 0.88f, 1.0f));
 
             var destr = wall.AddComponent<DestructibleCover>();
-            destr.Health = 350f;
+            destr.Health = 380f;
             PlaySfx("reload", 0.75f);
         }
 
         private void UpdateLootPrompt()
         {
             if (GameManager.Instance == null || GameManager.Instance.Loot == null) return;
-            NearbyLoot = GameManager.Instance.Loot.FindNearestPickup(transform.position, 2.8f);
+            NearbyLoot = GameManager.Instance.Loot.FindNearestPickup(transform.position, 2.9f);
         }
 
         private void PickupLoot(LootPickup pickup)
@@ -317,6 +341,8 @@ namespace OfflineBR
                 Medkits += pickup.Amount;
             else if (pickup.Kind == LootKind.ArmorVest)
                 Armor = Mathf.Min(MaxArmor, Armor + pickup.Amount);
+            else if (pickup.Kind == LootKind.Helmet)
+                HelmetLevel = Mathf.Min(3, HelmetLevel + pickup.Amount);
             else if (pickup.Kind == LootKind.CoverWall)
                 CoverWalls += pickup.Amount;
 
@@ -339,7 +365,6 @@ namespace OfflineBR
             Rig.LeftLeg.localEulerAngles = new Vector3(swing, 0f, 0f);
             Rig.RightLeg.localEulerAngles = new Vector3(-swing, 0f, 0f);
 
-            // Stance visual squash/prone tilt
             if (Stance == CharacterStance.Prone)
             {
                 Rig.Root.localPosition = new Vector3(0f, 0.28f, 0f);
@@ -362,7 +387,11 @@ namespace OfflineBR
             if (!IsAlive) return;
 
             float finalDmg = amount;
-            if (Armor > 0f && attacker != null)
+            if (isHeadshot && HelmetLevel > 0)
+            {
+                finalDmg *= (1f - HelmetLevel * 0.14f);
+            }
+            else if (Armor > 0f && attacker != null)
             {
                 float absorbed = Mathf.Min(Armor, finalDmg * 0.45f);
                 Armor -= absorbed;
@@ -390,7 +419,7 @@ namespace OfflineBR
 
     public class DestructibleCover : MonoBehaviour
     {
-        public float Health = 350f;
+        public float Health = 380f;
         public void TakeDamage(float dmg)
         {
             Health -= dmg;

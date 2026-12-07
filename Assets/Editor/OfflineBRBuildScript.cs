@@ -40,8 +40,8 @@ namespace OfflineBR.EditorTools
             // 2. Configure iOS PlayerSettings (ARM64, IL2CPP, Landscape, Unsigned CI-safe)
             PlayerSettings.companyName = "OfflineBR";
             PlayerSettings.productName = "OfflineBR";
-            PlayerSettings.bundleVersion = "1.0.0";
-            PlayerSettings.iOS.buildNumber = "1";
+            PlayerSettings.bundleVersion = "2.0.0";
+            PlayerSettings.iOS.buildNumber = "2";
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.offlinebr.island");
 
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;

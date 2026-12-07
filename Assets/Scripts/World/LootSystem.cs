@@ -9,7 +9,8 @@ namespace OfflineBR
         Ammo = 1,
         Medkit = 2,
         ArmorVest = 3,
-        CoverWall = 4
+        CoverWall = 4,
+        Helmet = 5
     }
 
     public class LootPickup : MonoBehaviour
@@ -44,41 +45,63 @@ namespace OfflineBR
             ActivePickups.Clear();
             var rng = new System.Random(1337);
 
+            // In Training Island mode, spawn all 8 weapons right in front of the player!
+            if (PlayerProfile.SelectedMatchMode == MatchMode.TrainingIsland)
+            {
+                for (int w = 0; w < WeaponDatabase.AllWeapons.Length; w++)
+                {
+                    Vector3 wp = new Vector3(-7f + w * 2.0f, 0.38f, -20f);
+                    SpawnPickup(wp, LootKind.Weapon, WeaponDatabase.AllWeapons[w], 1);
+                }
+            }
+
             for (int i = 0; i < map.LootPoints.Count; i++)
             {
                 Vector3 pos = map.LootPoints[i];
                 int roll = rng.Next(100);
-                if (roll < 42)
+                if (roll < 44)
                 {
-                    WeaponArchetype[] pool = { WeaponArchetype.AssaultRifle, WeaponArchetype.SMG, WeaponArchetype.Shotgun, WeaponArchetype.SniperRifle };
-                    WeaponArchetype wt = pool[rng.Next(pool.Length)];
+                    WeaponArchetype wt = WeaponDatabase.AllWeapons[rng.Next(WeaponDatabase.AllWeapons.Length)];
                     SpawnPickup(pos, LootKind.Weapon, wt, 1);
                 }
                 else if (roll < 64)
                 {
-                    SpawnPickup(pos, LootKind.Ammo, WeaponArchetype.AssaultRifle, 45);
+                    SpawnPickup(pos, LootKind.Ammo, WeaponArchetype.AKVortex, 50);
                 }
-                else if (roll < 80)
+                else if (roll < 78)
                 {
-                    SpawnPickup(pos, LootKind.Medkit, WeaponArchetype.Pistol, 1);
+                    SpawnPickup(pos, LootKind.Medkit, WeaponArchetype.DesertEagleX, 1);
                 }
-                else if (roll < 92)
+                else if (roll < 88)
                 {
-                    SpawnPickup(pos, LootKind.ArmorVest, WeaponArchetype.Pistol, 50);
+                    SpawnPickup(pos, LootKind.ArmorVest, WeaponArchetype.DesertEagleX, 55);
+                }
+                else if (roll < 94)
+                {
+                    SpawnPickup(pos, LootKind.Helmet, WeaponArchetype.DesertEagleX, 1);
                 }
                 else
                 {
-                    SpawnPickup(pos, LootKind.CoverWall, WeaponArchetype.Pistol, 2);
+                    SpawnPickup(pos, LootKind.CoverWall, WeaponArchetype.DesertEagleX, 2);
                 }
             }
+        }
+
+        public void SpawnAirdropRewards(Vector3 pos)
+        {
+            Vector3 p = new Vector3(pos.x, 0.42f, pos.z);
+            SpawnPickup(p + new Vector3(1.6f, 0f, 0f), LootKind.Weapon, WeaponArchetype.AWMApex, 1);
+            SpawnPickup(p + new Vector3(-1.6f, 0f, 0f), LootKind.ArmorVest, WeaponArchetype.DesertEagleX, 100);
+            SpawnPickup(p + new Vector3(0f, 0f, 1.6f), LootKind.Helmet, WeaponArchetype.DesertEagleX, 2);
+            SpawnPickup(p + new Vector3(0f, 0f, -1.6f), LootKind.CoverWall, WeaponArchetype.DesertEagleX, 3);
         }
 
         public void SpawnDeathLootBox(Vector3 pos)
         {
             Vector3 p = new Vector3(pos.x, 0.35f, pos.z);
-            SpawnPickup(p + new Vector3(0.4f, 0f, 0f), LootKind.Ammo, WeaponArchetype.AssaultRifle, 40);
-            SpawnPickup(p + new Vector3(-0.4f, 0f, 0.2f), LootKind.Medkit, WeaponArchetype.Pistol, 1);
-            SpawnPickup(p + new Vector3(0f, 0f, -0.4f), LootKind.CoverWall, WeaponArchetype.Pistol, 1);
+            SpawnPickup(p + new Vector3(0.45f, 0f, 0f), LootKind.Ammo, WeaponArchetype.AKVortex, 45);
+            SpawnPickup(p + new Vector3(-0.45f, 0f, 0.25f), LootKind.Medkit, WeaponArchetype.DesertEagleX, 1);
+            SpawnPickup(p + new Vector3(0f, 0f, -0.45f), LootKind.CoverWall, WeaponArchetype.DesertEagleX, 1);
         }
 
         public LootPickup SpawnPickup(Vector3 pos, LootKind kind, WeaponArchetype weaponType, int amount)
@@ -94,7 +117,7 @@ namespace OfflineBR
             {
                 c = ProceduralAssets.GetWeaponAccentColor(weaponType);
                 label = WeaponDatabase.Create(weaponType).Name;
-                go.transform.localScale = new Vector3(0.55f, 0.16f, 0.55f);
+                go.transform.localScale = new Vector3(0.58f, 0.16f, 0.58f);
             }
             else if (kind == LootKind.Medkit)
             {
@@ -105,13 +128,19 @@ namespace OfflineBR
             else if (kind == LootKind.ArmorVest)
             {
                 c = new Color(0.20f, 0.60f, 0.95f);
-                label = "Colete Tático (+50)";
+                label = "Colete Tático (+" + amount + ")";
                 go.transform.localScale = new Vector3(0.46f, 0.22f, 0.46f);
+            }
+            else if (kind == LootKind.Helmet)
+            {
+                c = new Color(0.65f, 0.72f, 0.82f);
+                label = "Capacete Tático";
+                go.transform.localScale = new Vector3(0.44f, 0.24f, 0.44f);
             }
             else if (kind == LootKind.CoverWall)
             {
                 c = new Color(0.15f, 0.85f, 0.90f);
-                label = "Parede Tática x" + amount;
+                label = "Parede de Gel x" + amount;
                 go.transform.localScale = new Vector3(0.44f, 0.20f, 0.44f);
             }
             else
@@ -122,7 +151,7 @@ namespace OfflineBR
             }
 
             go.name = "Loot_" + label;
-            go.GetComponent<Renderer>().sharedMaterial = ProceduralAssets.GetMaterial("loot_" + kind + "_" + weaponType, c, c * 1.15f, 0.6f, 0.2f);
+            go.GetComponent<Renderer>().sharedMaterial = ProceduralAssets.GetMaterial("loot_v2_" + kind + "_" + weaponType, c, c * 1.15f);
 
             var pickup = go.AddComponent<LootPickup>();
             pickup.Kind = kind;
